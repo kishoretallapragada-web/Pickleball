@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Endless Pickleball Strategy Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .card {
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .option-btn.correct {
+            background-color: #22c55e;
+            color: white;
+            border-color: #16a34a;
+        }
+        .option-btn.incorrect {
+            background-color: #ef4444;
+            color: white;
+            border-color: #dc2626;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <div id="game-container" class="w-full max-w-2xl mx-auto">
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="card p-8 md:p-12 text-center">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-800 mb-4">Endless Strategy Quiz</h1>
+            <p class="text-gray-600 text-lg mb-8">Test your pickleball IQ in survival mode! The game generates new questions continuously. How long can your streak last?</p>
+            <button id="start-btn" class="btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full text-xl shadow-lg">Start Challenge</button>
+        </div>
+
+        <!-- Quiz Screen -->
+        <div id="quiz-screen" class="card p-6 md:p-8 hidden">
+            <div class="flex justify-between items-center mb-4">
+                <div id="question-count-text" class="text-lg font-semibold text-gray-600">Question 1</div>
+                <div class="relative w-16 h-16 flex items-center justify-center">
+                    <svg class="absolute w-full h-full" viewBox="0 0 36 36">
+                        <path class="text-gray-200" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke-width="3"></path>
+                        <path id="timer-ring" class="text-blue-500" stroke-dasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke-width="3" stroke-linecap="round" style="transition: stroke-dashoffset 0.2s linear;"></path>
+                    </svg>
+                    <span id="timer-text" class="text-xl font-bold text-gray-700">15</span>
+                </div>
+                <div id="streak-text" class="text-lg font-semibold text-gray-600">Streak: 0</div>
+            </div>
+            
+            <h2 id="question-text" class="text-xl md:text-2xl font-bold text-gray-800 mb-6 text-center">Question text goes here...</h2>
+            <div id="options-container" class="grid grid-cols-1 gap-4">
+                <!-- Options will be dynamically inserted here -->
+            </div>
+            <div id="feedback-container" class="mt-6 text-center">
+                 <p id="feedback-text" class="text-lg font-medium"></p>
+                 <button id="next-btn" class="btn bg-gray-800 hover:bg-black text-white font-bold py-2 px-6 rounded-full mt-4 hidden">Next Question</button>
+            </div>
+        </div>
+
+        <!-- End Screen -->
+        <div id="end-screen" class="card p-8 md:p-12 text-center hidden">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Game Over!</h1>
+            <p class="text-lg text-gray-600 mb-4">You broke your streak. Your final score is:</p>
+            <p id="final-streak" class="text-6xl font-bold text-blue-500 mb-6">0</p>
+            <p id="final-message" class="text-gray-700 font-medium text-xl mb-8">Great tactical mind!</p>
+            <button id="restart-btn" class="btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full text-xl shadow-lg">Play Again</button>
+        </div>
+
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const startScreen = document.getElementById('start-screen');
+        const quizScreen = document.getElementById('quiz-screen');
+        const endScreen = document.getElementById('end-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('options-container');
+        const feedbackText = document.getElementById('feedback-text');
+        const streakText = document.getElementById('streak-text');
+        const finalStreak = document.getElementById('final-streak');
+        const finalMessage = document.getElementById('final-message');
+        const timerText = document.getElementById('timer-text');
+        const timerRing = document.getElementById('timer-ring');
+        const questionCountText = document.getElementById('question-count-text');
+
+        // --- Game State ---
+        let questionCount = 0;
+        let streak = 0;
+        let timer;
+        let timeLeft;
+        const TIME_LIMIT = 15;
+        const FULL_DASH_ARRAY = 2 * Math.PI * 15.9155;
+
+        // --- Question Generation Engine ---
+
+        // The knowledge base contains facts and relationships.
+        const knowledgeBase = [
+            { type: 'responseToAction', prompt: 'hits a high, attackable dink at the net', correctAnswer: 'Attack with a roll volley or flick.', category: 'Offensive' },
+            { type: 'responseToAction', prompt: 'hits a powerful drive directly at you', correctAnswer: 'Block the ball softly into the kitchen.', category: 'Defensive' },
+            { type: 'responseToAction', prompt: 'lobs the ball over your partner\'s head', correctAnswer: 'Switch courts with your partner and retrieve the lob.', category: 'Movement' },
+            { type: 'responseToAction', prompt: 'are both pinned at the baseline', correctAnswer: 'Hit a deep drive to keep them back.', category: 'Offensive' },
+            { type: 'positionalPlay', prompt: 'You are at the baseline and opponents are at the net', correctAnswer: 'Hit a third shot drop into the kitchen.', category: 'Neutral' },
+            { type: 'positionalPlay', prompt: 'Your partner is pulled wide off the court', correctAnswer: 'Cover the middle of the court.', category: 'Movement' },
+            { type: 'positionalPlay', prompt: 'You are in a fast volley exchange at the net', correctAnswer: 'Aim for their feet or hitting shoulder.', category: 'Offensive' },
+            { type: 'goalOfAction', prompt: 'the main purpose of a dink shot', correctAnswer: 'To neutralize the point and force a pop-up.', category: 'Strategy' },
+            { type: 'goalOfAction', prompt: 'the primary goal of the third shot', correctAnswer: 'To allow the serving team to get to the net.', category: 'Strategy' },
+            { type: 'goalOfAction', prompt: 'the best way to counter a team that "poaches" often', correctAnswer: 'Hit the ball down the line they abandoned.', category: 'Strategy' },
+            { type: 'counterPlay', prompt: 'To counter a player with a very powerful forehand', correctAnswer: 'Hit shots to their backhand.', category: 'Strategy' },
+            { type: 'counterPlay', prompt: 'The opponents are hitting every return deep', correctAnswer: 'Take a small step back before your third shot.', category: 'Movement' },
+        ];
+
+        // Templates for creating questions from the knowledge base.
+        const questionTemplates = [
+            (p, a) => ({ question: `If your opponent ${p}, what is your best response?`, answer: a }),
+            (p, a) => ({ question: `SITUATION: ${p}. What is the correct tactical play?`, answer: a }),
+            (p, a) => ({ question: `What is ${p}?`, answer: a }),
+            (p, a) => ({ question: `What is the most effective way to handle this: ${p}?`, answer: a }),
+        ];
+        
+        function generateQuestion() {
+            // 1. Pick a random piece of knowledge
+            const knowledge = knowledgeBase[Math.floor(Math.random() * knowledgeBase.length)];
+            
+            // 2. Pick a random template suitable for that knowledge type
+            let template;
+            if (knowledge.type === 'goalOfAction') {
+                template = (p, a) => ({ question: `What is ${p}?`, answer: a });
+            } else {
+                const suitableTemplates = [
+                    (p, a) => ({ question: `If your opponent ${p}, what is your best response?`, answer: a }),
+                    (p, a) => ({ question: `SITUATION: ${p}. What is the correct tactical play?`, answer: a }),
+                ];
+                if (knowledge.type === 'positionalPlay') {
+                     suitableTemplates.push((p, a) => ({ question: `${p}. What is your best shot?`, answer: a }));
+                }
+                template = suitableTemplates[Math.floor(Math.random() * suitableTemplates.length)];
+            }
+           
+            const { question, answer } = template(knowledge.prompt, knowledge.correctAnswer);
+
+            // 3. Generate 3 unique, incorrect answers (distractors)
+            const distractors = new Set();
+            while (distractors.size < 3) {
+                const randomAnswer = knowledgeBase[Math.floor(Math.random() * knowledgeBase.length)].correctAnswer;
+                if (randomAnswer !== answer) {
+                    distractors.add(randomAnswer);
+                }
+            }
+
+            // 4. Combine and shuffle options
+            const options = Array.from(distractors);
+            options.push(answer);
+            
+            // Fisher-Yates shuffle algorithm
+            for (let i = options.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [options[i], options[j]] = [options[j], options[i]];
+            }
+
+            return { situation: question, options, answer };
+        }
+
+
+        // --- Game Logic ---
+        function startGame() {
+            questionCount = 0;
+            streak = 0;
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            quizScreen.classList.remove('hidden');
+            nextBtn.classList.add('hidden');
+            feedbackText.textContent = '';
+            showQuestion();
+        }
+
+        function showQuestion() {
+            questionCount++;
+            resetQuestionUI();
+            updateStreakText();
+
+            const question = generateQuestion();
+            
+            questionText.textContent = question.situation;
+            
+            question.options.forEach(option => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.classList.add('btn', 'option-btn', 'w-full', 'p-4', 'border-2', 'border-gray-300', 'rounded-lg', 'text-left', 'text-lg', 'text-gray-700', 'hover:bg-gray-100', 'hover:border-blue-400', 'focus:outline-none');
+                button.addEventListener('click', () => selectAnswer(button, option, question.answer));
+                optionsContainer.appendChild(button);
+            });
+            
+            startTimer();
+        }
+        
+        function selectAnswer(button, selectedOption, correctAnswer) {
+            clearInterval(timer);
+            const buttons = optionsContainer.querySelectorAll('button');
+            buttons.forEach(btn => btn.disabled = true);
+
+            if (selectedOption === correctAnswer) {
+                streak++;
+                button.classList.add('correct');
+                feedbackText.textContent = "Correct! Keep the streak alive.";
+                feedbackText.classList.remove('text-red-500');
+                feedbackText.classList.add('text-green-500');
+                nextBtn.classList.remove('hidden');
+            } else {
+                button.classList.add('incorrect');
+                buttons.forEach(btn => {
+                    if (btn.textContent === correctAnswer) {
+                        btn.classList.add('correct');
+                    }
+                });
+                feedbackText.textContent = `Incorrect! The streak is over.`;
+                feedbackText.classList.remove('text-green-500');
+                feedbackText.classList.add('text-red-500');
+                setTimeout(endGame, 2000); // Wait 2 seconds before showing end screen
+            }
+            updateStreakText();
+        }
+        
+        function updateStreakText() {
+            streakText.textContent = `Streak: ${streak}`;
+            questionCountText.textContent = `Question ${questionCount}`;
+        }
+        
+        function resetQuestionUI() {
+             optionsContainer.innerHTML = '';
+             feedbackText.textContent = '';
+             nextBtn.classList.add('hidden');
+             feedbackText.classList.remove('text-red-500', 'text-green-500');
+        }
+
+        function startTimer() {
+            timeLeft = TIME_LIMIT;
+            timerText.textContent = timeLeft;
+            setCircleDasharray();
+            timerRing.classList.remove('text-yellow-500', 'text-red-500');
+            timerRing.classList.add('text-blue-500');
+            
+            timer = setInterval(() => {
+                timeLeft--;
+                timerText.textContent = timeLeft;
+                setCircleDasharray();
+
+                if (timeLeft <= 5) {
+                    timerRing.classList.remove('text-blue-500');
+                    timerRing.classList.add('text-red-500');
+                }
+
+                if (timeLeft === 0) {
+                    clearInterval(timer);
+                    feedbackText.textContent = `Time's up! The streak is over.`;
+                    feedbackText.classList.add('text-red-500');
+                    setTimeout(endGame, 2000);
+                }
+            }, 1000);
+        }
+        
+        function setCircleDasharray() {
+            const rawTimeFraction = timeLeft / TIME_LIMIT;
+            const circleDasharray = `${(rawTimeFraction * FULL_DASH_ARRAY).toFixed(0)} 999`;
+            timerRing.setAttribute("stroke-dasharray", circleDasharray);
+        }
+
+        function endGame() {
+            quizScreen.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+            finalStreak.textContent = streak;
+            
+            if (streak >= 15) {
+                finalMessage.textContent = "Incredible! You're a true court strategist.";
+            } else if (streak >= 10) {
+                finalMessage.textContent = "Excellent streak! Your tactical mind is sharp.";
+            } else if (streak >= 5) {
+                finalMessage.textContent = "Solid run! You've got a strong grasp of the fundamentals.";
+            } else {
+                finalMessage.textContent = "Good start! Keep playing to build your strategic instincts.";
+            }
+        }
+
+        // --- Event Listeners ---
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        nextBtn.addEventListener('click', showQuestion); // Note: next button now calls showQuestion directly
+    </script>
+</body>
+</html>
+
